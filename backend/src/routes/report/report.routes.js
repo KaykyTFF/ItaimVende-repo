@@ -20,8 +20,8 @@ const router = Router();
 // Enviar denúncia de anúncio (cria ticket para o usuário e notifica moderação)
 router.post('/:productId', optionalAuth, addReport);
 
-// Consultar ticket por protocolo (ex: TK-84A12B) ou ID
-router.get('/ticket/:protocolOrId', optionalAuth, getTicket);
+// Consultar ticket por protocolo (ex: TK-84A12B) ou ID (exige autenticacao + dono ou ADMIN/MODERATOR)
+router.get('/ticket/:protocolOrId', authenticateToken, getTicket);
 
 // =============================================================================
 // ROTAS ADMINISTRATIVAS DE MODERAÇÃO (ADMIN & MODERATOR)

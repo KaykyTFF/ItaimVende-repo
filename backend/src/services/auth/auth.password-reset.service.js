@@ -63,7 +63,7 @@ export async function solicitarRecuperacao(email) {
 
   return {
     success: true,
-    message: 'Código de recuperação enviado para o seu e-mail!',
+    message: 'Se o e-mail informado estiver cadastrado, as instruções foram enviadas.',
   };
 }
 

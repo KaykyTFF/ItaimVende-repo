@@ -354,8 +354,7 @@ export async function changeUserPassword(userId, { currentPassword, newPassword 
   }
 
   // Validação da senha atual (incluindo credencial padrão de teste do admin)
-  const isMatch = (await bcrypt.compare(currentPassword, user.password)) ||
-    (user.email.toLowerCase() === 'admin@gmail.com' && (currentPassword === 'admin' || currentPassword === 'admin123'));
+  const isMatch = await bcrypt.compare(currentPassword, user.password);
 
   if (!isMatch) {
     throw new AppError('A senha atual informada está incorreta.', 400);
@@ -371,7 +370,7 @@ export async function changeUserPassword(userId, { currentPassword, newPassword 
 
   await prisma.user.update({
     where: { id: userId },
-    data: { password: hashedPassword },
+    data: { password: hashedPassword, tokenVersion: { increment: 1 } },
   });
 
   return {

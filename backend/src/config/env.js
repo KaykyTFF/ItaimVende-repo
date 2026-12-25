@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -35,25 +36,27 @@ if (!process.env.DATABASE_URL || process.env.DATABASE_URL.trim() === '') {
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.trim() === '') {
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('❌ [ERRO DE SEGURANÇA]: JWT_SECRET obrigatória não foi definida no .env.');
+    throw new Error('[ERRO DE SEGURANCA]: JWT_SECRET obrigatoria nao foi definida no .env.');
   }
-  console.warn('⚠️ [Config] JWT_SECRET não configurada no .env. Usando chave de desenvolvimento.');
+  console.warn('[Config] JWT_SECRET ausente no .env. Gerando chave aleatoria efemera apenas para esta execucao local.');
 }
 
 const isProduction = process.env.NODE_ENV === 'production';
+const resolvedJwtSecret = (process.env.JWT_SECRET && process.env.JWT_SECRET.trim())
+  ? process.env.JWT_SECRET.trim()
+  : crypto.randomBytes(48).toString('hex');
 
-// Em produção, a chave JWT deve ser obrigatoriamente definida no arquivo .env
-if (isProduction && !process.env.JWT_SECRET) {
-  throw new Error('CONFIGURAÇÃO CRÍTICA: A variável JWT_SECRET deve ser definida no arquivo .env para o ambiente de produção.');
+if (isProduction && resolvedJwtSecret.length < 32) {
+  throw new Error('CONFIGURACAO CRITICA: JWT_SECRET em producao deve possuir pelo menos 32 caracteres.');
 }
 
 export const ENV = {
   PORT: Number(process.env.PORT) || 3000,
   NODE_ENV: process.env.NODE_ENV || 'development',
   DATABASE_URL: process.env.DATABASE_URL || '',
-  JWT_SECRET: process.env.JWT_SECRET || 'dev-local-jwt-secret-inseguro-apenas-para-testes',
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '2h',
-  CORS_ORIGIN: process.env.CORS_ORIGIN || '*',
+  JWT_SECRET: resolvedJwtSecret,
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '15m',
+  CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000',
 
   // Supabase Storage & Armazenamento em Nuvem
   SUPABASE_URL: process.env.SUPABASE_URL || '',

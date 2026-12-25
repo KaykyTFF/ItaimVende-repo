@@ -1,0 +1,49 @@
+================================================================
+EVIDENCIA DE SEGURANCA - MODO: DEPOIS
+Data: 2026-12-25T13:00:54.242Z | Alvo: http://localhost:3000/api/v1
+================================================================
+
+[#1 Senha / Hash / NIST - A04]
+  POST /auth/register (senha "123456a", 7 chars) -> HTTP 400 | msg=Falha na validação dos dados enviados.
+  POST /auth/login (admin hardcoded "admin") -> HTTP 401 | msg=E-mail ou senha incorretos.
+
+[#2 IDOR - A01]
+  POST /reports/:productId (User A) -> HTTP 201 | ticket=TK-V9QTL7
+  GET /reports/ticket/TK-V9QTL7 (anonimo) -> HTTP 401
+  GET /reports/ticket/TK-V9QTL7 (User B) -> HTTP 401
+
+[#3 Rota administrativa / Bypass loopback - A01]
+  GET /system/status (sem token, localhost) -> HTTP 401
+  GET /system/status (com token BUYER) -> HTTP 403
+
+[#4 SQL Injection - A05]
+  POST /auth/login ("' OR '1'='1") -> HTTP 429
+  GET /products?search="' OR '1'='1" -> HTTP 200 | resultados=0
+
+[#5 XSS Armazenado & CSP - A05]
+  Header Content-Security-Policy em / -> PRESENTE (default-src 'self';base-uri 'self';font-src 'self' https://fonts.gstat...)
+  POST /products (payload XSS) -> HTTP 201 | title_salvo="Item  Teste"
+
+[#6 Forca bruta e enumeracao - A07]
+  forgot-password (existente) -> HTTP 429 | msg="Muitas tentativas de acesso. Por favor, tente novamente em 15 minutos."
+  forgot-password (inexistente) -> HTTP 429 | msg="Muitas tentativas de acesso. Por favor, tente novamente em 15 minutos."
+  Mensagens identicas (anti-enumeracao): SIM
+
+[#7 Sessao / Cookie / Logout - A07]
+  Set-Cookie no register/login -> itaim_csrf=491c207ed68e18734102cb9b695b831e90e654bbd24bf9740449d39a8b9e8eb8; Max-Age=604800; Path=/; Expires=Fri, 01 Jan 2027 13:00:54 GMT; SameSite=Lax
+  POST /auth/logout -> HTTP 200
+  GET /auth/me (reusando access token apos logout) -> HTTP 401
+
+[#8 CSRF em mutacao baseada em cookie]
+  GET /auth/csrf-token -> HTTP 200
+  POST /auth/refresh (sem X-CSRF-Token, Origin externo) -> HTTP 403
+
+[#9 JWT fraco / alg: none / Refresh - A07, A04]
+  GET /auth/me (alg: none) -> HTTP 401
+  GET /auth/me (token adulterado) -> HTTP 401 | campo error exposto=false
+  exp do token (segundos de vida): 900
+
+[#10 Configuracao e erros expostos - A02, A10]
+  Headers seguranca -> X-Content-Type-Options=nosniff | X-Frame-Options=DENY
+  POST /auth/login (JSON invalido) -> HTTP 400 | stack exposto=false
+  POST /reviews/user/invalido -> HTTP 401 | stack exposto=false

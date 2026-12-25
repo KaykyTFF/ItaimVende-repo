@@ -22,9 +22,8 @@
     const STORAGE_KEY_BLOQUEIO = 'itaim_painel_bloqueio_ate';
     const STORAGE_KEY_AUTH = 'itaim_painel_auth';
 
-    // Senha mestra aceita para a equipe de desenvolvimento
-    const SENHA_MESTRA_DEV = 'itaimDev@2026';
-
+    // Lista de desenvolvedores autorizados apenas para identificacao visual.
+    // A autenticacao e autorizacao reais ocorrem EXCLUSIVAMENTE no backend via /api/v1/auth/login.
     const DESENVOLVEDORES_AUTORIZADOS = [
         {
             id: 'josimar',
@@ -33,7 +32,6 @@
             nome: 'Josimar Macedo',
             role: 'ADMIN',
             cargo: 'Desenvolvedor Frontend & SM',
-            senhaPadrao: 'josimar@dev2026',
             avatar: '../../assets/icons/icon-user.png'
         },
         {
@@ -43,7 +41,6 @@
             nome: 'Kayky',
             role: 'ADMIN',
             cargo: 'Líder Técnico Backend & PO',
-            senhaPadrao: 'kayky@dev2026',
             avatar: '../../assets/icons/icon-user.png'
         },
         {
@@ -53,7 +50,6 @@
             nome: 'Pedro Ravy',
             role: 'ADMIN',
             cargo: 'Desenvolvedor Backend',
-            senhaPadrao: 'pedro@dev2026',
             avatar: '../../assets/icons/icon-user.png'
         },
         {
@@ -63,7 +59,6 @@
             nome: 'Giselly',
             role: 'ADMIN',
             cargo: 'Desenvolvedora Frontend & SM',
-            senhaPadrao: 'giselly@dev2026',
             avatar: '../../assets/icons/icon-user.png'
         },
         {
@@ -73,7 +68,6 @@
             nome: 'Raili',
             role: 'ADMIN',
             cargo: 'Desenvolvedora Frontend',
-            senhaPadrao: 'raili@dev2026',
             avatar: '../../assets/icons/icon-user.png'
         }
     ];
@@ -231,45 +225,20 @@
             return { sucesso: false, motivo: 'Preencha o usuário e a senha.' };
         }
 
-        // 1. Verificação na lista de Desenvolvedores Autorizados
-        const devEncontrado = DESENVOLVEDORES_AUTORIZADOS.find(dev => {
-            return dev.username.toLowerCase() === termoLower ||
-                   dev.aliases.some(alias => alias.toLowerCase() === termoLower);
-        });
-
-        if (devEncontrado) {
-            const senhaValida = (senha === devEncontrado.senhaPadrao) || (senha === SENHA_MESTRA_DEV);
-            if (senhaValida) {
-                return {
-                    sucesso: true,
-                    admin: {
-                        id: `dev-${devEncontrado.username}`,
-                        username: devEncontrado.username,
-                        nome: devEncontrado.nome,
-                        name: devEncontrado.nome,
-                        role: 'ADMIN',
-                        papel: 'ADMIN',
-                        cargo: devEncontrado.cargo,
-                        email: devEncontrado.aliases[0] || `${devEncontrado.username}@itaimvende.com.br`,
-                        avatar: devEncontrado.avatar,
-                        autenticadoEm: Date.now()
-                    }
-                };
-            }
-        }
-
-        // 2. Verificação no Backend via API REST (/api/v1/auth/login)
+        // Autenticacao exclusivamente via Backend REST (/api/v1/auth/login) — zero senhas no cliente
         try {
             const resp = await fetch('/api/v1/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
                 body: JSON.stringify({ email: termo, password: senha })
             });
 
             if (resp.ok) {
                 const resJson = await resp.json();
-                if (resJson && resJson.success && resJson.data) {
-                    const usuarioBackend = resJson.data.user || {};
+                const usuarioBackend = resJson?.user || resJson?.data?.user || {};
+                const accessToken = resJson?.token || resJson?.data?.token || '';
+                if (resJson && resJson.success && accessToken) {
                     const role = (usuarioBackend.role || '').toUpperCase();
 
                     // BLOQUEIO RESTRITO: Apenas ADMIN e MODERATOR são admitidos
@@ -280,13 +249,10 @@
                         };
                     }
 
-                    // Se logou com sucesso no backend, persiste o token Bearer para requisições de sistema
-                    if (resJson.data.token) {
-                        try {
-                            localStorage.setItem('itaim_token', resJson.data.token);
-                            sessionStorage.setItem('itaim_token', resJson.data.token);
-                        } catch (e) {}
-                    }
+                    try {
+                        localStorage.setItem('itaim_token', accessToken);
+                        sessionStorage.setItem('itaim_token', accessToken);
+                    } catch (e) {}
 
                     return {
                         sucesso: true,
@@ -306,6 +272,8 @@
                 }
             } else if (resp.status === 401 || resp.status === 400) {
                 return { sucesso: false, motivo: 'Usuário ou senha incorretos.' };
+            } else if (resp.status === 429) {
+                return { sucesso: false, motivo: 'Muitas tentativas. Aguarde 15 minutos.' };
             }
         } catch (errApi) {
             console.warn('[Login Admin] API offline ou inacessível no momento:', errApi);

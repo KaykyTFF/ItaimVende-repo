@@ -46,7 +46,24 @@ app.set('trust proxy', 1);
 app.set('SERVER_BOOT_ID', SERVER_BOOT_ID);
 
 // Middlewares de Segurança Global (permite scripts, estilos e fotos estáticas no frontend)
-app.use(helmet({ crossOriginResourcePolicy: false, contentSecurityPolicy: false }));
+app.use(helmet({
+  crossOriginResourcePolicy: false,
+  frameguard: { action: 'deny' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com', 'https://cdn.socket.io', 'https://cdnjs.cloudflare.com'],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://cdnjs.cloudflare.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com', 'https://cdnjs.cloudflare.com', 'data:'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+      connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*', 'https://accounts.google.com', 'https://*.supabase.co'],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      frameAncestors: ["'none'"],
+    },
+  },
+}));
 
 // Configuração do CORS (aceita requisições do frontend local ou configurado e expõe X-Server-Boot)
 app.use(
@@ -55,7 +72,10 @@ app.use(
       if (!origin || ENV.CORS_ORIGIN === '*' || ENV.CORS_ORIGIN.split(',').includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error('Bloqueado por política CORS'));
+      const corsErr = new Error('Bloqueado por política CORS');
+      corsErr.statusCode = 403;
+      corsErr.code = 'CORS_BLOCKED';
+      return callback(corsErr);
     },
     credentials: true,
     exposedHeaders: ['X-Server-Boot'],

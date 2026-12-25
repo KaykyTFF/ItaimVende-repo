@@ -1,13 +1,17 @@
 import { z } from 'zod';
+import { isCommonPassword, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from '../../utils/password-policy.js';
+
+const strongPasswordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `A senha deve possuir pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`)
+  .max(PASSWORD_MAX_LENGTH, `A senha não pode exceder ${PASSWORD_MAX_LENGTH} caracteres.`)
+  .refine((val) => !isCommonPassword(val), 'Esta senha é muito comum ou fácil de adivinhar. Escolha outra senha.');
 
 export const registerSchema = z.object({
   name: z.string().min(2, 'O nome deve ter pelo menos 2 caracteres.'),
   username: z.string().min(3, 'O username deve ter pelo menos 3 caracteres.').optional().or(z.literal('')),
   email: z.string().email('E-mail informado é inválido.'),
-  password: z
-    .string()
-    .min(6, 'A senha deve possuir pelo menos 6 caracteres.')
-    .regex(/^(?=.*[A-Za-z])(?=.*\d)/, 'A senha deve conter pelo menos uma letra e um número para sua segurança.'),
+  password: strongPasswordSchema,
   phone: z.string().optional().or(z.literal('')),
   city: z.string().optional().or(z.literal('')),
   state: z.string().optional().or(z.literal('')),
@@ -46,10 +50,7 @@ export const updateProfileSchema = z.object({
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'A senha atual é obrigatória.'),
-  newPassword: z
-    .string()
-    .min(6, 'A nova senha deve possuir pelo menos 6 caracteres.')
-    .regex(/^(?=.*[A-Za-z])(?=.*\d)/, 'A nova senha deve conter pelo menos uma letra e um número para sua segurança.'),
+  newPassword: strongPasswordSchema,
 });
 
 export const forgotPasswordSchema = z.object({
@@ -69,10 +70,7 @@ export const resetPasswordSchema = z.object({
   email: z.string().email('E-mail informado é inválido.'),
   token: z.string().optional(),
   code: z.string().optional(),
-  newPassword: z
-    .string()
-    .min(6, 'A nova senha deve possuir pelo menos 6 caracteres.')
-    .regex(/^(?=.*[A-Za-z])(?=.*\d)/, 'A nova senha deve conter pelo menos uma letra e um número para sua segurança.'),
+  newPassword: strongPasswordSchema,
 }).refine(data => data.token || data.code, {
   message: 'É necessário fornecer o código de 6 dígitos ou o token de recuperação.',
   path: ['token'],

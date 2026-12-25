@@ -114,38 +114,45 @@
                     ? ItaimApi.resolverUrlImagem(item.productCover)
                     : null;
 
+                const esc = (v) => String(v ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+
                 const thumbHtml = imagemCapaUrl
-                    ? `<img src="${imagemCapaUrl}" alt="${item.productTitle || 'Produto'}" class="report-product-thumb" onerror="this.outerHTML='<div class=\\'report-product-thumb-placeholder\\'><i class=\\'fa-solid fa-box\\'></i></div>'">`
+                    ? `<img src="${esc(imagemCapaUrl)}" alt="${esc(item.productTitle || 'Produto')}" class="report-product-thumb" onerror="this.outerHTML='<div class=\\'report-product-thumb-placeholder\\'><i class=\\'fa-solid fa-box\\'></i></div>'">`
                     : `<div class="report-product-thumb-placeholder"><i class="fa-solid fa-box"></i></div>`;
 
                 const isPendenteOuReview = item.status === 'PENDING' || item.status === 'UNDER_REVIEW';
                 const sellerStatusLower = (item.sellerStatus || 'active').toLowerCase();
                 const sellerStatusLabel = item.sellerStatus === 'ACTIVE' ? 'Ativo' : (item.sellerStatus === 'SUSPENDED' ? 'Suspenso' : item.sellerStatus);
 
-                const escapedTitle = (item.productTitle || 'Anúncio').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                const escapedSeller = (item.sellerName || 'Vendedor').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const escapedTitle = esc(item.productTitle || 'Anúncio');
+                const escapedSeller = esc(item.sellerName || 'Vendedor');
 
                 return `
-                    <div class="report-card status-${statusLower}" id="report-ticket-${item.id}">
+                    <div class="report-card status-${esc(statusLower)}" id="report-ticket-${esc(item.id)}">
                         <div class="report-card-top">
                             <div class="report-top-badges">
-                                <span class="report-protocol">${item.protocol || '#' + item.id.slice(-6).toUpperCase()}</span>
-                                <span class="report-reason-badge ${reasonClass}">
-                                    <i class="fa-solid fa-triangle-exclamation"></i> ${item.reasonLabel || item.reason}
+                                <span class="report-protocol">${esc(item.protocol || '#' + item.id.slice(-6).toUpperCase())}</span>
+                                <span class="report-reason-badge ${esc(reasonClass)}">
+                                    <i class="fa-solid fa-triangle-exclamation"></i> ${esc(item.reasonLabel || item.reason)}
                                 </span>
-                                <span class="report-status-badge ${statusLower}">
-                                    ${item.statusLabel || item.status}
+                                <span class="report-status-badge ${esc(statusLower)}">
+                                    ${esc(item.statusLabel || item.status)}
                                 </span>
                             </div>
-                            <span class="report-time"><i class="fa-regular fa-clock"></i> ${tempoFmt}</span>
+                            <span class="report-time"><i class="fa-regular fa-clock"></i> ${esc(tempoFmt)}</span>
                         </div>
 
                         <div class="report-card-body">
                             ${thumbHtml}
                             <div class="report-details">
                                 <div class="report-product-title">
-                                    <span>${item.productTitle || 'Anúncio sem título'}</span>
-                                    <span class="report-product-price">${precoFmt}</span>
+                                    <span>${escapedTitle}</span>
+                                    <span class="report-product-price">${esc(precoFmt)}</span>
                                 </div>
                                 <div class="report-seller-info">
                                     <span><strong>Vendedor:</strong> ${item.sellerName || 'Desconhecido'}</span>

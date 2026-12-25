@@ -71,6 +71,7 @@ export async function createReport(productId, reportData = {}, currentUser = nul
   const report = await prisma.report.create({
     data: {
       productId: product.id,
+      reporterId: currentUser?.id || null,
       reason: reasonUpper,
       description: finalDescription || null,
       status: 'PENDING',

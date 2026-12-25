@@ -11,8 +11,9 @@ export const STATUS_LABELS = {
 
 /**
  * Consulta um ticket de denúncia pelo protocolo (ex: TK-ABC123) ou pelo ID do banco
+ * Exige que o solicitante seja o proprio autor da denuncia ou ADMIN/MODERATOR (OWASP A01:2025).
  */
-export async function getTicketByProtocolOrId(protocolOrId) {
+export async function getTicketByProtocolOrId(protocolOrId, requester = null) {
   if (!protocolOrId) {
     throw new AppError('Protocolo ou ID do ticket é obrigatório.', 400);
   }
@@ -86,6 +87,13 @@ export async function getTicketByProtocolOrId(protocolOrId) {
 
   if (!report) {
     throw new AppError('Ticket de denúncia não encontrado.', 404);
+  }
+
+  // Verificacao anti-IDOR: somente o autor da denuncia ou moderacao/admin pode visualizar o ticket
+  const isPrivileged = requester && ['ADMIN', 'MODERATOR'].includes(requester.role);
+  const isOwner = requester && report.reporterId && report.reporterId === requester.id;
+  if (!isPrivileged && !isOwner) {
+    throw new AppError('Acesso não autorizado a este ticket de denúncia.', 403, 'FORBIDDEN');
   }
 
   const protocolSuffix = report.id.length >= 6 ? report.id.slice(-6).toUpperCase() : report.id.toUpperCase();

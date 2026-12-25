@@ -40,7 +40,9 @@ export function initSocketServer(httpServer) {
         return next();
       }
 
-      const decoded = jwt.verify(token, ENV.JWT_SECRET);
+      const decoded = jwt.verify(token, ENV.JWT_SECRET, {
+        algorithms: ['HS256'],
+      });
       const uid = decoded.userId || decoded.id;
       if (!uid) {
         socket.user = null;
@@ -50,10 +52,15 @@ export function initSocketServer(httpServer) {
       // Busca dados essenciais do usuário no banco para garantir status ativo e nome atualizado
       const user = await prisma.user.findUnique({
         where: { id: uid },
-        select: { id: true, name: true, email: true, role: true, status: true },
+        select: { id: true, name: true, email: true, role: true, status: true, tokenVersion: true },
       });
 
-      if (!user || user.status === 'BANNED' || user.status === 'SUSPENDED') {
+      if (
+        !user ||
+        user.status === 'BANNED' ||
+        user.status === 'SUSPENDED' ||
+        (typeof decoded.tv === 'number' && decoded.tv !== Number(user.tokenVersion || 0))
+      ) {
         socket.user = null;
         return next();
       }

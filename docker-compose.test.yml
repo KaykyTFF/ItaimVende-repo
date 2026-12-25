@@ -1,0 +1,21 @@
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: itaimvende-postgres-test
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: itaimvende
+      POSTGRES_PASSWORD: itaimvende_local_test_only
+      POSTGRES_DB: itaimvende_test
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U itaimvende -d itaimvende_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - itaimvende_pg_test_data:/var/lib/postgresql/data
+
+volumes:
+  itaimvende_pg_test_data:

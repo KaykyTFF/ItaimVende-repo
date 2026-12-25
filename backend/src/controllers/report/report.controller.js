@@ -22,7 +22,7 @@ export async function addReport(req, res, next) {
 
 export async function getTicket(req, res, next) {
   try {
-    const ticket = await getTicketByProtocolOrId(req.params.protocolOrId);
+    const ticket = await getTicketByProtocolOrId(req.params.protocolOrId, req.user);
     res.status(200).json({
       success: true,
       data: ticket,
@@ -48,7 +48,7 @@ export async function listAllReports(req, res, next) {
 
 export async function getReportDetails(req, res, next) {
   try {
-    const report = await getTicketByProtocolOrId(req.params.id);
+    const report = await getTicketByProtocolOrId(req.params.id, req.user);
     res.status(200).json({
       success: true,
       data: report,

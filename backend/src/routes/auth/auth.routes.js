@@ -7,6 +7,9 @@ import {
   register,
   login,
   googleAuth,
+  getCsrfToken,
+  refresh,
+  logout,
   getProfile,
   updateProfile,
   getPublicProfile,
@@ -18,6 +21,7 @@ import {
   checkUsername,
 } from '../../controllers/auth/index.js';
 import { authenticateToken, optionalAuth } from '../../middlewares/auth.middleware.js';
+import { csrfProtection } from '../../middlewares/csrf.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
 import {
   registerSchema,
@@ -32,10 +36,10 @@ import {
 
 const router = Router();
 
-// Proteção contra brute-force em autenticação: máximo 20 tentativas a cada 15 minutos por IP
+// Proteção contra brute-force em autenticação: máximo 10 tentativas a cada 15 minutos por IP
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: 10,
   message: {
     success: false,
     message: 'Muitas tentativas de acesso. Por favor, tente novamente em 15 minutos.',
@@ -54,6 +58,9 @@ router.get('/config', (req, res) => {
 router.post('/register', authLimiter, validate(registerSchema), register);
 router.post('/login', authLimiter, validate(loginSchema), login);
 router.post('/google', authLimiter, validate(googleAuthSchema), googleAuth);
+router.get('/csrf-token', getCsrfToken);
+router.post('/refresh', csrfProtection, refresh);
+router.post('/logout', optionalAuth, logout);
 
 // Recuperação e Redefinição de Senha (Pilar 1)
 router.post('/forgot-password', authLimiter, validate(forgotPasswordSchema), forgotPassword);

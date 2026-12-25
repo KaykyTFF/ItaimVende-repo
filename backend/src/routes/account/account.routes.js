@@ -36,7 +36,6 @@ const router = Router();
 const usernameLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
-  skip: (req) => Boolean(req.headers['x-test-runner']),
   message: {
     success: false,
     message: 'Muitas tentativas de alteração de nome de usuário. Tente novamente mais tarde.',

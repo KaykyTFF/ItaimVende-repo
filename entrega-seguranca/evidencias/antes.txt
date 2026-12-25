@@ -1,0 +1,49 @@
+================================================================
+EVIDENCIA DE SEGURANCA - MODO: ANTES
+Data: 2026-12-25T12:55:17.491Z | Alvo: http://localhost:3000/api/v1
+================================================================
+
+[#1 Senha / Hash / NIST - A04]
+  POST /auth/register (senha "123456a", 7 chars) -> HTTP 201 | msg=Usuário cadastrado com sucesso!
+  POST /auth/login (admin hardcoded "admin") -> HTTP 200 | msg=Login realizado com sucesso!
+
+[#2 IDOR - A01]
+  POST /reports/:productId (User A) -> HTTP 201 | ticket=TK-7RHFHF
+  GET /reports/ticket/TK-7RHFHF (anonimo) -> HTTP 200
+  GET /reports/ticket/TK-7RHFHF (User B) -> HTTP 200
+
+[#3 Rota administrativa / Bypass loopback - A01]
+  GET /system/status (sem token, localhost) -> HTTP 200
+  GET /system/status (com token BUYER) -> HTTP 403
+
+[#4 SQL Injection - A05]
+  POST /auth/login ("' OR '1'='1") -> HTTP 400
+  GET /products?search="' OR '1'='1" -> HTTP 200 | resultados=0
+
+[#5 XSS Armazenado & CSP - A05]
+  Header Content-Security-Policy em / -> AUSENTE
+  POST /products (payload XSS) -> HTTP 201 | title_salvo="Item  Teste"
+
+[#6 Forca bruta e enumeracao - A07]
+  forgot-password (existente) -> HTTP 200 | msg="Código de recuperação enviado para o seu e-mail!"
+  forgot-password (inexistente) -> HTTP 200 | msg="Se o e-mail informado estiver cadastrado, as instruções foram enviadas."
+  Mensagens identicas (anti-enumeracao): NAO (VULNERAVEL)
+
+[#7 Sessao / Cookie / Logout - A07]
+  Set-Cookie no register/login -> AUSENTE (apenas token JSON/localStorage)
+  POST /auth/logout -> HTTP 404
+  GET /auth/me (reusando access token apos logout) -> HTTP 200
+
+[#8 CSRF em mutacao baseada em cookie]
+  GET /auth/csrf-token -> HTTP 404
+  POST /auth/refresh (sem X-CSRF-Token, Origin externo) -> HTTP 500
+
+[#9 JWT fraco / alg: none / Refresh - A07, A04]
+  GET /auth/me (alg: none) -> HTTP 401
+  GET /auth/me (token adulterado) -> HTTP 401 | campo error exposto=true
+  exp do token (segundos de vida): 900
+
+[#10 Configuracao e erros expostos - A02, A10]
+  Headers seguranca -> X-Content-Type-Options=nosniff | X-Frame-Options=SAMEORIGIN
+  POST /auth/login (JSON invalido) -> HTTP 400 | stack exposto=false
+  POST /reviews/user/invalido -> HTTP 404 | stack exposto=true

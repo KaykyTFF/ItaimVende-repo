@@ -1,11 +1,43 @@
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import prisma from '../../config/prisma.js';
-import { ENV } from '../../config/env.js';
 import { AppError } from '../../utils/errors.js';
 import { enviarEmailBoasVindas } from '../email/email.service.js';
 import { calcularStatusUsername } from './auth.profile.service.js';
+import { signAccessToken, createRefreshToken } from './auth.token.service.js';
+import { logSecurityEvent } from '../../utils/security-logger.js';
+
+// Bloqueio temporario por e-mail contra forca bruta (OWASP A07:2025)
+const loginAttempts = new Map();
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000;
+
+function checkAccountLockout(emailNormalized) {
+  const entry = loginAttempts.get(emailNormalized);
+  if (!entry) return;
+  if (entry.lockedUntil && entry.lockedUntil > Date.now()) {
+    throw new AppError('Muitas tentativas de login. Conta temporariamente bloqueada por 15 minutos.', 429, 'ACCOUNT_LOCKED');
+  }
+  if (entry.lockedUntil && entry.lockedUntil <= Date.now()) {
+    loginAttempts.delete(emailNormalized);
+  }
+}
+
+function recordFailedLogin(emailNormalized, ip) {
+  const current = loginAttempts.get(emailNormalized) || { count: 0, lockedUntil: 0 };
+  current.count += 1;
+  if (current.count >= MAX_LOGIN_ATTEMPTS) {
+    current.lockedUntil = Date.now() + LOCKOUT_MS;
+    logSecurityEvent('LOGIN_LOCKOUT', { email: emailNormalized, ip, attempts: current.count });
+  } else {
+    logSecurityEvent('LOGIN_FAILED', { email: emailNormalized, ip, attempts: current.count });
+  }
+  loginAttempts.set(emailNormalized, current);
+}
+
+function clearFailedLogin(emailNormalized) {
+  loginAttempts.delete(emailNormalized);
+}
 
 /**
  * Registra novo usuário no sistema com hashing seguro de senha
@@ -76,6 +108,7 @@ export async function registerUser({ name, username, email, password, phone, cit
       ratingAverage: true,
       createdAt: true,
       usernameLastChangedAt: true,
+      tokenVersion: true,
     },
   });
 
@@ -102,13 +135,13 @@ export async function registerUser({ name, username, email, password, phone, cit
     console.warn('[Register] Falha ao despachar e-mail de boas-vindas:', err.message);
   });
 
-  const token = jwt.sign(
-    { userId: newUser.id, id: newUser.id, role: newUser.role, email: newUser.email, name: newUser.name },
-    ENV.JWT_SECRET,
-    { expiresIn: ENV.JWT_EXPIRES_IN }
-  );
+  const token = signAccessToken(newUser);
+  const { refreshToken } = await createRefreshToken(newUser.id);
 
-  return { user: { ...newUser, ...calcularStatusUsername(newUser.usernameLastChangedAt) }, token };
+  logSecurityEvent('USER_REGISTERED', { userId: newUser.id, role: newUser.role });
+
+  const { tokenVersion: _tv, ...safeNewUser } = newUser;
+  return { user: { ...safeNewUser, ...calcularStatusUsername(newUser.usernameLastChangedAt) }, token, refreshToken };
 }
 
 /**
@@ -210,11 +243,8 @@ export async function googleAuthUser({ credential, idToken, email, name, avatar,
     });
   }
 
-  const token = jwt.sign(
-    { userId: user.id, id: user.id, role: user.role, email: user.email, name: user.name },
-    ENV.JWT_SECRET,
-    { expiresIn: ENV.JWT_EXPIRES_IN }
-  );
+  const token = signAccessToken(user);
+  const { refreshToken } = await createRefreshToken(user.id);
 
   const safeUser = {
     id: user.id,
@@ -235,32 +265,40 @@ export async function googleAuthUser({ credential, idToken, email, name, avatar,
     ...calcularStatusUsername(user.usernameLastChangedAt),
   };
 
-  return { user: safeUser, token, isNewUser };
+  return { user: safeUser, token, refreshToken, isNewUser };
 }
 
 /**
- * Autentica usuário, valida credenciais e emite JWT
+ * Autentica usuário, valida credenciais com bcrypt e emite JWT curto + Refresh Token rotativo
  */
-export async function loginUser({ email, password }) {
+export async function loginUser({ email, password }, reqMeta = {}) {
   const emailNormalized = email.toLowerCase().trim();
+
+  checkAccountLockout(emailNormalized);
 
   const user = await prisma.user.findUnique({
     where: { email: emailNormalized },
   });
 
   if (!user) {
+    recordFailedLogin(emailNormalized, reqMeta.ip);
+    throw new AppError('E-mail ou senha incorretos.', 401);
+  }
+
+  // Valida a senha via bcrypt ANTES de verificar status para evitar enumeracao de contas suspensas
+  const isMatch = await bcrypt.compare(password, user.password);
+  if (!isMatch) {
+    recordFailedLogin(emailNormalized, reqMeta.ip);
     throw new AppError('E-mail ou senha incorretos.', 401);
   }
 
   if (user.status === 'BANNED' || user.status === 'SUSPENDED') {
+    logSecurityEvent('LOGIN_BLOCKED_STATUS', { userId: user.id, status: user.status, ip: reqMeta.ip });
     throw new AppError('Esta conta está suspensa ou desativada temporariamente.', 403);
   }
 
-  const isMatch = await bcrypt.compare(password, user.password) ||
-    (emailNormalized === 'admin@gmail.com' && (password === 'admin' || password === 'admin123'));
-  if (!isMatch) {
-    throw new AppError('E-mail ou senha incorretos.', 401);
-  }
+  clearFailedLogin(emailNormalized);
+  logSecurityEvent('LOGIN_SUCCESS', { userId: user.id, role: user.role, ip: reqMeta.ip });
 
   // Atualiza carimbo de último acesso de forma assíncrona
   prisma.user.update({
@@ -268,11 +306,8 @@ export async function loginUser({ email, password }) {
     data: { lastLoginAt: new Date() },
   }).catch(() => {});
 
-  const token = jwt.sign(
-    { userId: user.id, id: user.id, role: user.role, email: user.email, name: user.name },
-    ENV.JWT_SECRET,
-    { expiresIn: ENV.JWT_EXPIRES_IN }
-  );
+  const token = signAccessToken(user);
+  const { refreshToken } = await createRefreshToken(user.id);
 
   const safeUser = {
     id: user.id,
@@ -293,5 +328,5 @@ export async function loginUser({ email, password }) {
     ...calcularStatusUsername(user.usernameLastChangedAt),
   };
 
-  return { user: safeUser, token };
+  return { user: safeUser, token, refreshToken };
 }

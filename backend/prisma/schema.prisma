@@ -56,6 +56,7 @@ model User {
   phoneVerifiedAt      DateTime?
   phoneLastChangedAt   DateTime? @map("phone_last_changed_at")
   usernameLastChangedAt DateTime? @map("username_last_changed_at")
+  tokenVersion         Int           @default(0)
   preferences          Json?     @default("{}")
   resetPasswordToken   String?       @unique
   resetPasswordCode    String?
@@ -81,6 +82,8 @@ model User {
   emailChangeRequests EmailChangeRequest[]
   phoneHistory    PhoneHistory[]
   phoneChangeRequests PhoneChangeRequest[]
+  refreshTokens   RefreshToken[]
+  reportsFiled    Report[]      @relation("ReportsFiled")
 
   @@index([email])
   @@index([city, state])
@@ -389,12 +392,31 @@ model Report {
   id          String       @id @default(cuid())
   productId   String
   product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reporterId  String?
+  reporter    User?        @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: SetNull)
   reason      ReportReason
   description String?      @db.Text
   status      String       @default("PENDING")
   createdAt   DateTime     @default(now())
 
   @@index([productId, status])
+  @@index([reporterId])
+}
+
+model RefreshToken {
+  id                  String    @id @default(cuid())
+  userId              String
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash           String    @unique
+  familyId            String
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  replacedByTokenHash String?
+  createdAt           DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
 }
 
 model AuditLog {

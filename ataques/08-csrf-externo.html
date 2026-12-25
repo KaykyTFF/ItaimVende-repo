@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Simulacao CSRF - Pagina Externa (Uso Exclusivo Local)</title>
+  <!--
+    Ataque #8 - CSRF em requisicao que altera dados/sessao (OWASP A01/A07:2025)
+    O que tenta fazer:
+      Simula uma pagina externa maliciosa tentando disparar POST /api/v1/auth/refresh
+      aproveitando automaticamente o cookie HttpOnly da vitima, SEM enviar X-CSRF-Token.
+    Resultado esperado na branch "main":
+      Bloqueado pelo navegador (SameSite=Lax) e pelo backend (HTTP 403 CSRF_INVALID_ORIGIN
+      ou CSRF_INVALID_TOKEN).
+  -->
+</head>
+<body>
+  <h1>Simulacao de Ataque CSRF (Ambiente Local)</h1>
+  <p>Clique abaixo para simular um envio externo sem token CSRF para <code>http://localhost:3000/api/v1/auth/refresh</code>.</p>
+
+  <form id="csrf-form" action="http://localhost:3000/api/v1/auth/refresh" method="POST">
+    <button type="submit">Disparar ataque CSRF (POST /auth/refresh sem X-CSRF-Token)</button>
+  </form>
+
+  <pre id="resultado"></pre>
+
+  <script>
+    // Tambem oferece teste via fetch com credentials: 'include' (sem header X-CSRF-Token)
+    const btn = document.createElement('button');
+    btn.textContent = 'Testar CSRF via fetch() sem X-CSRF-Token';
+    btn.style.marginTop = '12px';
+    btn.onclick = async () => {
+      try {
+        const res = await fetch('http://localhost:3000/api/v1/auth/refresh', {
+          method: 'POST',
+          credentials: 'include'
+        });
+        const text = await res.text();
+        document.getElementById('resultado').textContent = `HTTP ${res.status}\n${text}`;
+      } catch (err) {
+        document.getElementById('resultado').textContent = `Bloqueado pelo navegador / CORS: ${err.message}`;
+      }
+    };
+    document.body.appendChild(btn);
+  </script>
+</body>
+</html>

@@ -107,12 +107,9 @@ export function errorHandler(err, req, res, next) {
     response.errors = err.errors;
   }
 
-  if (ENV.NODE_ENV !== 'production' && err.stack) {
-    response.stack = err.stack;
-  }
-
-  if (statusCode === 500) {
-    console.error('[Erro Crítico 500]:', err);
+  // Nunca expoe stack trace em respostas HTTP (OWASP A10:2025). Detalhes ficam apenas no log do servidor.
+  if (statusCode >= 500) {
+    console.error('[Erro Critico 500]:', err);
   }
 
   res.status(statusCode).json(response);

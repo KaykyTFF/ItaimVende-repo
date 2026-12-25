@@ -12,6 +12,7 @@ backend/.env
 backend/.env.txt
 !.env.example
 !backend/.env.example
+!backend/.env.test.example
 
 # Banco de dados local SQLite
 *.db
